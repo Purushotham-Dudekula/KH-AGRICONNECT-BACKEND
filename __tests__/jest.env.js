@@ -1,21 +1,29 @@
-// Runs before each test file (before app loads dotenv). dotenv does not override existing keys.
-// prom-client collectDefaultMetrics() registers an interval that prevents Jest from exiting.
-process.env.ENABLE_METRICS = "false";
-process.env.NODE_ENV = "test";
-process.env.JWT_SECRET = process.env.JWT_SECRET || "testsecret";
-process.env.MONGO_URI = process.env.MONGO_URI || "mongodb://127.0.0.1:27017/testdb";
-process.env.REDIS_DISABLED = process.env.REDIS_DISABLED || "true";
-process.env.JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || "1h";
-process.env.CORS_ORIGIN = process.env.CORS_ORIGIN || "http://localhost:3000";
-// Avoid real Redis from .env: rateLimit.middleware + redis.service would keep ioredis handles open.
-process.env.REDIS_URL = "";
+require("dotenv").config({ path: ".env.test" });
 
-// Prevent delayed Razorpay status polling timers from importing Razorpay
-// after Jest has already torn down the environment.
-//
-// IMPORTANT: the app loads `.env` when importing `src/config/env.js`.
-// If we only `delete` the keys here, dotenv will repopulate them.
-// Setting to empty strings ensures dotenv won't override them (override=false),
-// and `hasRazorpayKeys()` will evaluate to false.
-process.env.RAZORPAY_KEY_ID = "";
-process.env.RAZORPAY_KEY_SECRET = "";
+if (String(process.env.NODE_ENV || "").trim().toLowerCase() === "test") {
+  if (typeof process.env.ENABLE_METRICS === "undefined") {
+    process.env.ENABLE_METRICS = "false";
+  }
+  if (typeof process.env.DISABLE_METRICS === "undefined") {
+    process.env.DISABLE_METRICS = "true";
+  }
+
+  const isCI = String(process.env.CI || "").trim().toLowerCase() === "true";
+  if (isCI) {
+    if (typeof process.env.REDIS_URL === "undefined") {
+      process.env.REDIS_URL = "";
+    }
+    if (typeof process.env.RAZORPAY_KEY_ID === "undefined") {
+      process.env.RAZORPAY_KEY_ID = "test_key";
+    }
+    if (typeof process.env.RAZORPAY_KEY_SECRET === "undefined") {
+      process.env.RAZORPAY_KEY_SECRET = "test_secret";
+    }
+    if (typeof process.env.JWT_SECRET === "undefined") {
+      process.env.JWT_SECRET = "test-jwt-secret-for-ci";
+    }
+    if (typeof process.env.MONGO_URI === "undefined") {
+      process.env.MONGO_URI = "";
+    }
+  }
+}

@@ -138,6 +138,7 @@ async function rejectTractor(req, res, next) {
       throw new Error("Tractor not found.");
     }
     tractor.verificationStatus = "rejected";
+    tractor.isAvailable = false;
     tractor.documentsVerified = false;
     tractor.rcVerificationStatus = "rejected";
     tractor.insuranceVerificationStatus = "rejected";

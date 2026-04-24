@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 
-const PAYMENT_TYPES = ["advance", "remaining"];
+const PAYMENT_TYPES = ["advance", "remaining", "full", "refund", "commission"];
+const REVENUE_PAYMENT_TYPES = ["remaining", "full"];
 const PAYMENT_STATUSES = ["PENDING", "SUCCESS", "FAILED", "REFUNDED"];
 const PAYMENT_METHODS = ["cash", "upi"];
 // Admin-controlled refund workflow; "processed" = UPI refund completed via Razorpay.
@@ -26,7 +27,14 @@ const paymentSchema = new mongoose.Schema(
     type: {
       type: String,
       enum: PAYMENT_TYPES,
+      default: "remaining",
       required: true,
+      validate: {
+        validator(value) {
+          return PAYMENT_TYPES.includes(value);
+        },
+        message: `Invalid payment type. Allowed values: ${PAYMENT_TYPES.join(", ")}`,
+      },
     },
     status: {
       type: String,
@@ -109,6 +117,7 @@ paymentSchema.index(
 
 module.exports = mongoose.model("Payment", paymentSchema);
 module.exports.PAYMENT_TYPES = PAYMENT_TYPES;
+module.exports.REVENUE_PAYMENT_TYPES = REVENUE_PAYMENT_TYPES;
 module.exports.PAYMENT_STATUSES = PAYMENT_STATUSES;
 module.exports.PAYMENT_METHODS = PAYMENT_METHODS;
 module.exports.PAYMENT_REFUND_STATUSES = PAYMENT_REFUND_STATUSES;

@@ -128,7 +128,7 @@ describe("booking.controller uncovered branches (coverage)", () => {
     expect(res.body.message).toBe("Invalid payment reference.");
   });
 
-  test("cancel booking -> already cancelled booking returns 400", async () => {
+  test("cancel booking -> already cancelled booking returns 409", async () => {
     const { farmerToken, farmer, operator, tractor } = await seedBookingFixtures();
     const booking = await createPendingBookingForFarmer({ farmerId: farmer._id, operatorId: operator._id, tractorId: tractor._id });
     booking.status = "cancelled";
@@ -139,7 +139,7 @@ describe("booking.controller uncovered branches (coverage)", () => {
       .set("Authorization", `Bearer ${farmerToken}`)
       .send({ reason: "retry cancel" });
 
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(409);
     expect(res.body.success).toBe(false);
     expect(res.body.message).toContain("already");
   });
@@ -227,7 +227,29 @@ describe("booking.controller uncovered branches (coverage)", () => {
 
     expect(res.status).toBe(400);
     expect(res.body.success).toBe(false);
-    expect(res.body.message).toBe("Cannot complete job before it has been started.");
+    expect(res.body.message).toBe("Job cannot be completed — it has not been started yet.");
+  });
+
+  test("complete job -> already completed booking returns 409", async () => {
+    const { operatorToken, farmer, operator, tractor } = await seedBookingFixtures();
+    const booking = await createPendingBookingForFarmer({
+      farmerId: farmer._id,
+      operatorId: operator._id,
+      tractorId: tractor._id,
+    });
+    booking.status = "completed";
+    booking.paymentStatus = "balance_due";
+    booking.startTime = new Date(Date.now() - 10 * 60 * 1000);
+    await booking.save();
+
+    const res = await request(app)
+      .patch(`/api/v1/bookings/${booking._id}/complete`)
+      .set("Authorization", `Bearer ${operatorToken}`)
+      .send({});
+
+    expect(res.status).toBe(409);
+    expect(res.body.success).toBe(false);
+    expect(res.body.message).toBe("Job is already completed.");
   });
 
   test("respond booking -> operator mismatch returns 403", async () => {

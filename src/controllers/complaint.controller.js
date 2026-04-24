@@ -99,13 +99,10 @@ async function createComplaint(req, res, next) {
         throw new Error("You can only raise complaints for your own bookings.");
       }
 
-      if (booking.operator.toString() === req.user._id.toString()) {
-        throw new AppError("You cannot file a complaint against your own booking", 400);
-      }
-
-      if (booking.operator.equals(req.user._id) && canonicalCategory === "Operator Issue") {
-        res.status(403);
-        throw new Error("You cannot file an Operator Issue complaint about your own assignment.");
+      const isOperatorOnBooking = booking.operator.equals(req.user._id);
+      const isFarmerOnBooking = booking.farmer.equals(req.user._id);
+      if ((req.user.role === "operator" && isOperatorOnBooking) || (req.user.role === "farmer" && isFarmerOnBooking)) {
+        throw new AppError("You cannot file a complaint against your own booking.", 400);
       }
 
       resolvedBookingId = booking._id;

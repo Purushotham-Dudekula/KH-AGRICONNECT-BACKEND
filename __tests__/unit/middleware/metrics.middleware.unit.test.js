@@ -100,3 +100,52 @@ describe("metrics.middleware (disabled)", () => {
     expect(next).toHaveBeenCalledWith();
   });
 });
+
+describe("requireMetricsAuth", () => {
+  const originalMetricsSecret = process.env.METRICS_SECRET;
+
+  afterEach(() => {
+    process.env.METRICS_SECRET = originalMetricsSecret;
+    jest.resetModules();
+  });
+
+  test("blocks when METRICS_SECRET is not configured", () => {
+    delete process.env.METRICS_SECRET;
+    const { requireMetricsAuth } = require("../../../src/middleware/metrics.middleware");
+    const req = { get: jest.fn(() => "anything") };
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    const next = jest.fn();
+
+    requireMetricsAuth(req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(res.json).toHaveBeenCalledWith({ error: "Forbidden" });
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  test("blocks with wrong X-Metrics-Secret header", () => {
+    process.env.METRICS_SECRET = "correct-secret";
+    const { requireMetricsAuth } = require("../../../src/middleware/metrics.middleware");
+    const req = { get: jest.fn(() => "wrong-secret") };
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    const next = jest.fn();
+
+    requireMetricsAuth(req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  test("allows when X-Metrics-Secret header matches", () => {
+    process.env.METRICS_SECRET = "correct-secret";
+    const { requireMetricsAuth } = require("../../../src/middleware/metrics.middleware");
+    const req = { get: jest.fn(() => "correct-secret") };
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    const next = jest.fn();
+
+    requireMetricsAuth(req, res, next);
+
+    expect(next).toHaveBeenCalledWith();
+    expect(res.status).not.toHaveBeenCalled();
+  });
+});

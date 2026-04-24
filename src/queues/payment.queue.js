@@ -12,6 +12,14 @@ const { acquireLock, releaseLock } = require("../services/redisLock.service");
 
 const QUEUE_NAME = "paymentQueue";
 const DLQ_NAME = "paymentQueueDLQ";
+const PAYMENT_CONCURRENCY = Number.parseInt(
+  process.env.QUEUE_CONCURRENCY_PAYMENTS || process.env.WORKER_CONCURRENCY_PAYMENT || "3",
+  10
+);
+const RECONCILIATION_CONCURRENCY = Number.parseInt(
+  process.env.QUEUE_CONCURRENCY_RECONCILIATION || "2",
+  10
+);
 
 /** Only tests or explicit opt-in may assume captured when Razorpay status fetch fails. */
 function allowReconcileCapturedFallback() {
@@ -224,7 +232,8 @@ function startPaymentWorker() {
     },
     {
       connection,
-      concurrency: parseInt(process.env.WORKER_CONCURRENCY_PAYMENT || "3"),
+      concurrency:
+        Number.isFinite(PAYMENT_CONCURRENCY) && PAYMENT_CONCURRENCY > 0 ? PAYMENT_CONCURRENCY : 3,
     }
   );
 
@@ -297,7 +306,15 @@ function startPaymentWorker() {
     });
   });
 
-  logger.info("[queue] Payment worker started", { queue: QUEUE_NAME });
+  logger.info("[queue] Payment worker started", {
+    queue: QUEUE_NAME,
+    concurrency:
+      Number.isFinite(PAYMENT_CONCURRENCY) && PAYMENT_CONCURRENCY > 0 ? PAYMENT_CONCURRENCY : 3,
+    reconcileSuggestedConcurrency:
+      Number.isFinite(RECONCILIATION_CONCURRENCY) && RECONCILIATION_CONCURRENCY > 0
+        ? RECONCILIATION_CONCURRENCY
+        : 2,
+  });
   return paymentWorker;
 }
 

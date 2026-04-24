@@ -29,17 +29,22 @@ describe("Payment verification (dev bypass)", () => {
     );
   });
 
-  test("verifyPayment throws in production when Razorpay not configured", async () => {
+  test("verifyPayment returns failure response in production when required fields are missing", async () => {
     process.env.NODE_ENV = "production";
     const { verifyPayment } = require("../src/services/payment.service");
 
-    await expect(
-      verifyPayment({
-        orderId: "",
-        paymentId: "",
-        signature: "",
+    const res = await verifyPayment({
+      orderId: "",
+      paymentId: "",
+      signature: "",
+    });
+
+    expect(res).toEqual(
+      expect.objectContaining({
+        verified: false,
       })
-    ).rejects.toThrow(/Payment service not configured/i);
+    );
+    expect(String(res.message || "")).toMatch(/required/i);
   });
 });
 

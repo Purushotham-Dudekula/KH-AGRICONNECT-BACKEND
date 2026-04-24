@@ -18,6 +18,7 @@ const {
   createPendingBookingForFarmer,
 } = require("../helpers/mongoMemoryHarness");
 const Booking = require("../../src/models/booking.model");
+const User = require("../../src/models/user.model");
 const { notifyUser } = require("../../src/services/notification.service");
 const { expireOnce } = require("../../src/jobs/bookingPaymentLock.cron");
 
@@ -46,7 +47,13 @@ describe("booking.controller targeted branch boost", () => {
   });
 
   test("Cancellation before vs after window keeps cancelled status and changes penalty snapshot", async () => {
-    const { farmerToken, farmer, operator, tractor } = await seedBookingFixtures();
+    const { operatorToken, farmer, operator, tractor } = await seedBookingFixtures();
+    const secondFarmer = await User.create({
+      phone: "+919966660001",
+      role: "farmer",
+      name: "Second Farmer",
+      landArea: 2,
+    });
 
     const farStart = new Date(Date.now() + 30 * 60 * 60 * 1000); // > 24h (and >2h)
     const nearStart = new Date(Date.now() + 30 * 60 * 1000); // < 24h (and <=2h)
@@ -62,7 +69,7 @@ describe("booking.controller targeted branch boost", () => {
     await beforeWindow.save();
 
     const afterWindow = await createPendingBookingForFarmer({
-      farmerId: farmer._id,
+      farmerId: secondFarmer._id,
       operatorId: operator._id,
       tractorId: tractor._id,
     });
@@ -73,11 +80,11 @@ describe("booking.controller targeted branch boost", () => {
 
     const r1 = await request(app)
       .post(`/api/v1/bookings/${beforeWindow._id}/cancel`)
-      .set("Authorization", `Bearer ${farmerToken}`)
+      .set("Authorization", `Bearer ${operatorToken}`)
       .send({});
     const r2 = await request(app)
       .post(`/api/v1/bookings/${afterWindow._id}/cancel`)
-      .set("Authorization", `Bearer ${farmerToken}`)
+      .set("Authorization", `Bearer ${operatorToken}`)
       .send({});
 
     expect(r1.status).toBe(200);
@@ -251,7 +258,6 @@ describe("booking.controller targeted branch boost", () => {
     booking.status = "accepted";
     booking.paymentStatus = "advance_due";
     booking.advanceAmount = 500;
-    booking.advancePayment = 500;
     await booking.save();
 
     const res = await request(app)

@@ -8,6 +8,10 @@ const { invokeFinalizeRazorpayPaymentCaptured } = require("../services/paymentFi
 
 const QUEUE_NAME = "webhookQueue";
 const DLQ_NAME = "webhookQueueDLQ";
+const WEBHOOK_CONCURRENCY = Number.parseInt(
+  process.env.QUEUE_CONCURRENCY_WEBHOOKS || process.env.WORKER_CONCURRENCY_WEBHOOK || "5",
+  10
+);
 
 function bullAvailable() {
   try {
@@ -113,7 +117,8 @@ function startWebhookWorker() {
     },
     {
       connection,
-      concurrency: parseInt(process.env.WORKER_CONCURRENCY_WEBHOOK || "5"),
+      concurrency:
+        Number.isFinite(WEBHOOK_CONCURRENCY) && WEBHOOK_CONCURRENCY > 0 ? WEBHOOK_CONCURRENCY : 5,
     }
   );
 
@@ -196,7 +201,11 @@ function startWebhookWorker() {
     });
   });
 
-  logger.info("[queue] Webhook worker started", { queue: QUEUE_NAME });
+  logger.info("[queue] Webhook worker started", {
+    queue: QUEUE_NAME,
+    concurrency:
+      Number.isFinite(WEBHOOK_CONCURRENCY) && WEBHOOK_CONCURRENCY > 0 ? WEBHOOK_CONCURRENCY : 5,
+  });
   return webhookWorker;
 }
 

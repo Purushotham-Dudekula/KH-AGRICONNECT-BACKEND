@@ -73,6 +73,19 @@ describe("bookingReminder.cron", () => {
     expect(logger.error).toHaveBeenCalledWith("bookingReminder cron: db down");
   });
 
+  test("tick queries only pending/accepted/confirmed reminder statuses", async () => {
+    getRedisClient.mockReturnValue(null);
+    scheduleBookingReminders({});
+    const tick = getTick();
+    Booking.find.mockReturnValue({ lean: jest.fn().mockResolvedValue([]) });
+
+    await tick();
+
+    expect(Booking.find).toHaveBeenCalledWith({
+      status: { $in: ["pending", "accepted", "confirmed"] },
+    });
+  });
+
   test("tick auto-cancels stale pending booking and notifies farmer and operator", async () => {
     getRedisClient.mockReturnValue(null);
     scheduleBookingReminders({});
@@ -139,6 +152,43 @@ describe("bookingReminder.cron", () => {
       })
     );
     expect(Booking.updateOne).not.toHaveBeenCalled();
+  });
+
+  test("tick auto-cancels accepted booking when advance timeout expires", async () => {
+    getRedisClient.mockReturnValue(null);
+    scheduleBookingReminders({});
+    const tick = getTick();
+
+    const bid = new mongoose.Types.ObjectId();
+    const farmer = new mongoose.Types.ObjectId();
+    const operator = new mongoose.Types.ObjectId();
+    const acceptedAt = new Date(Date.now() - 31 * 60 * 1000);
+
+    Booking.find.mockReturnValue({
+      lean: jest.fn().mockResolvedValue([
+        {
+          _id: bid,
+          status: "accepted",
+          paymentStatus: "advance_due",
+          farmer,
+          operator,
+          acceptedAt,
+          createdAt: new Date(),
+        },
+      ]),
+    });
+
+    await tick();
+
+    expect(Booking.updateOne).toHaveBeenCalledWith(
+      { _id: bid, status: "accepted", paymentStatus: "advance_due" },
+      expect.objectContaining({
+        $set: expect.objectContaining({
+          status: "cancelled",
+          cancelledBy: "system",
+        }),
+      })
+    );
   });
 
   test("acquireCronLeaderLock logs warning when redis.set throws", async () => {

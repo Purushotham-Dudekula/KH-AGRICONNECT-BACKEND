@@ -1,6 +1,7 @@
 const User = require("../models/user.model");
 const Booking = require("../models/booking.model");
 const Payment = require("../models/payment.model");
+const { REVENUE_PAYMENT_TYPES } = require("../models/payment.model");
 const { sendSuccess } = require("../utils/apiResponse");
 const { logger } = require("../utils/logger");
 
@@ -47,7 +48,11 @@ async function getAdminDashboard(req, res, next) {
           },
         },
       ]),
-      Payment.aggregate([{ $match: { status: "SUCCESS" } }, { $group: { _id: null, sum: { $sum: "$amount" } } }]),
+      Payment.aggregate([
+        // If new payment types are added, review revenue inclusion here.
+        { $match: { status: "SUCCESS", type: { $in: REVENUE_PAYMENT_TYPES } } },
+        { $group: { _id: null, sum: { $sum: "$amount" } } },
+      ]),
     ]);
 
     const summary = bookingAgg?.[0] || {};

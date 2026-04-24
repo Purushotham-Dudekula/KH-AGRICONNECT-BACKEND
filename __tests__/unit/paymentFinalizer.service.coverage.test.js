@@ -52,7 +52,6 @@ describe("paymentFinalizer.service (coverage)", () => {
       totalAmount: 2750,
       estimatedAmount: 2750,
       finalAmount: 2750,
-      advancePayment: 825,
       advanceAmount: 825,
       remainingAmount: 1925,
     });
@@ -99,7 +98,6 @@ describe("paymentFinalizer.service (coverage)", () => {
       totalAmount: 2750,
       estimatedAmount: 2750,
       finalAmount: 2750,
-      advancePayment: 825,
       advanceAmount: 825,
       remainingAmount: 1925,
     });
@@ -144,7 +142,6 @@ describe("paymentFinalizer.service (coverage)", () => {
       totalAmount: 2750,
       estimatedAmount: 2750,
       finalAmount: 2750,
-      advancePayment: 825,
       advanceAmount: 825,
       remainingAmount: 1925,
     });

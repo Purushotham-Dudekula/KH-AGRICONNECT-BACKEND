@@ -1,3 +1,6 @@
+const crypto = require("crypto");
+const { logger } = require("../utils/logger");
+
 let promClient = null;
 
 function getProm() {
@@ -52,5 +55,34 @@ function metricsMiddleware() {
   return { middleware, handler };
 }
 
-module.exports = { metricsMiddleware };
+let hasWarnedMissingSecret = false;
+
+function timingSafeSecretMatch(providedSecret, expectedSecret) {
+  const providedBuffer = Buffer.from(String(providedSecret || ""), "utf8");
+  const expectedBuffer = Buffer.from(String(expectedSecret || ""), "utf8");
+  if (providedBuffer.length !== expectedBuffer.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(providedBuffer, expectedBuffer);
+}
+
+function requireMetricsAuth(req, res, next) {
+  const expectedSecret = String(process.env.METRICS_SECRET || "").trim();
+  if (!expectedSecret) {
+    if (!hasWarnedMissingSecret) {
+      logger.warn("METRICS_SECRET is not set; blocking all /metrics access.");
+      hasWarnedMissingSecret = true;
+    }
+    return res.status(403).json({ error: "Forbidden" });
+  }
+
+  const providedSecret = String(req.get("X-Metrics-Secret") || "").trim();
+  if (!timingSafeSecretMatch(providedSecret, expectedSecret)) {
+    return res.status(403).json({ error: "Forbidden" });
+  }
+
+  return next();
+}
+
+module.exports = { metricsMiddleware, requireMetricsAuth, timingSafeSecretMatch };
 

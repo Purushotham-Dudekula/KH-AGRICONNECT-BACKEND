@@ -97,6 +97,18 @@ describe("paymentReconciliation.cron", () => {
     );
   });
 
+  test("cron callback logs timeout-style reconciliation errors", async () => {
+    enqueueReconcilePaymentsJob.mockRejectedValueOnce(new Error("ETIMEDOUT razorpay"));
+    jest.spyOn(logger, "error").mockImplementation(() => {});
+    schedulePaymentReconciliation();
+    const cb = cron.schedule.mock.calls[0][1];
+    await cb();
+    expect(logger.error).toHaveBeenCalledWith(
+      "[reconcile] reconciliation tick failed",
+      expect.objectContaining({ message: "ETIMEDOUT razorpay" })
+    );
+  });
+
   test("production + queue unavailable logs error and skips inline", async () => {
     process.env.NODE_ENV = "production";
     process.env.RAZORPAY_KEY_ID = "rzp_live";
@@ -119,6 +131,27 @@ describe("paymentReconciliation.cron", () => {
     expect(logger.warn).toHaveBeenCalledWith(
       "[monitor] bookings stuck in PAYMENT_PENDING > 10m",
       expect.objectContaining({ count: 5 })
+    );
+  });
+
+  test("partial reconciliation signal: enqueued=true with stuck counts still raises monitors", async () => {
+    enqueueReconcilePaymentsJob.mockResolvedValue(true);
+    Payment.countDocuments.mockResolvedValueOnce(3);
+    Booking.countDocuments.mockResolvedValue(2);
+    jest.spyOn(logger, "warn").mockImplementation(() => {});
+
+    schedulePaymentReconciliation();
+    const cb = cron.schedule.mock.calls[0][1];
+    await cb();
+
+    expect(reconcilePaymentsOnce).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledWith(
+      "[monitor] payments stuck in PENDING > 15m",
+      expect.objectContaining({ count: 3 })
+    );
+    expect(logger.warn).toHaveBeenCalledWith(
+      "[monitor] bookings stuck in PAYMENT_PENDING > 10m",
+      expect.objectContaining({ count: 2 })
     );
   });
 });

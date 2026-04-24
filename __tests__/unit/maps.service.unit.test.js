@@ -14,9 +14,27 @@ describe("maps.service", () => {
   });
 
   test("throws when coordinates are not finite", async () => {
-    await expect(
-      getDistanceAndETA({ lat: NaN, lng: 1 }, { lat: 2, lng: 3 })
-    ).rejects.toThrow(/valid lat and lng/);
+    await expect(getDistanceAndETA({ lat: NaN, lng: 1 }, { lat: 2, lng: 3 })).rejects.toThrow(
+      /Invalid coordinates/
+    );
+  });
+
+  test("throws when latitude is out of range", async () => {
+    await expect(getDistanceAndETA({ lat: 91, lng: 1 }, { lat: 2, lng: 3 })).rejects.toThrow(
+      /Latitude must be -90 to 90/
+    );
+  });
+
+  test("throws when longitude is out of range", async () => {
+    await expect(getDistanceAndETA({ lat: 10, lng: 181 }, { lat: 2, lng: 3 })).rejects.toThrow(
+      /longitude -180 to 180/
+    );
+  });
+
+  test("throws when latitude is null", async () => {
+    await expect(getDistanceAndETA({ lat: null, lng: 1 }, { lat: 2, lng: 3 })).rejects.toThrow(
+      /Invalid coordinates/
+    );
   });
 
   test("uses haversine fallback when API key missing", async () => {

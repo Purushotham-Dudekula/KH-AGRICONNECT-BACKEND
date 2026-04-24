@@ -10,6 +10,7 @@
  *   - delete all other documents in that group
  * - Log the deleted record ids per group
  */
+/* eslint-disable no-console */
 
 const mongoose = require("mongoose");
 const { connectDB } = require("../src/config/db");

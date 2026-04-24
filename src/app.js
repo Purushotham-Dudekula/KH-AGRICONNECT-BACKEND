@@ -14,7 +14,7 @@ const { env } = require("./config/env");
 const swaggerUi = require("swagger-ui-express");
 const openApiSpec = require("./swagger/openapi.spec");
 const { securityHardening } = require("./middleware/securityHardening.middleware");
-const { metricsMiddleware } = require("./middleware/metrics.middleware");
+const { metricsMiddleware, requireMetricsAuth } = require("./middleware/metrics.middleware");
 const { initSentry } = require("./services/sentry.service");
 const { mongoConnectionSafety } = require("./middleware/mongoConnectionSafety.middleware");
 
@@ -106,7 +106,7 @@ function createApp() {
   );
 
   if (metrics.handler) {
-    app.get("/metrics", metrics.handler);
+    app.get("/metrics", requireMetricsAuth, metrics.handler);
   }
 
   app.use(routes);

@@ -17,6 +17,7 @@
  * After migration we also set:
  * - isAvailable -> true (if missing) so approved tractors can appear in nearby listings
  */
+/* eslint-disable no-console */
 
 const mongoose = require("mongoose");
 const { connectDB } = require("../src/config/db");

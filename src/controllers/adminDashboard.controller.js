@@ -3,6 +3,7 @@ const Payment = require("../models/payment.model");
 const User = require("../models/user.model");
 const { sendSuccess } = require("../utils/apiResponse");
 const { getOrSetCachedJson } = require("../services/cache.service");
+const { REVENUE_PAYMENT_TYPES } = require("../models/payment.model");
 
 const DASHBOARD_CACHE_TTL_SECONDS = 15;
 
@@ -54,12 +55,11 @@ async function getAdminDashboardRevenueStats(_req, res, next) {
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
 
     // Revenue is computed from SUCCESS payments that represent completion of the charge.
-    // Current system uses 2-step flow: remaining is the final money event.
-    // Future-compatible: if a "full" payment type is introduced, it is included here without double counting.
+    // If new payment types are added, review revenue inclusion here.
     const cacheKey = `admin:dashboard:revenue-stats:v1:${todayStart.toISOString()}:${monthStart.toISOString()}`;
     const agg = await getOrSetCachedJson(cacheKey, DASHBOARD_CACHE_TTL_SECONDS, async () =>
       Payment.aggregate([
-        { $match: { status: "SUCCESS", type: { $in: ["remaining", "full"] } } },
+        { $match: { status: "SUCCESS", type: { $in: REVENUE_PAYMENT_TYPES } } },
         {
           $lookup: {
             from: "bookings",

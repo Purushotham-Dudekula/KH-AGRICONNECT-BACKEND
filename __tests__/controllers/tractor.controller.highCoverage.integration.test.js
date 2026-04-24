@@ -169,7 +169,6 @@ describe("tractor.controller (high coverage)", () => {
       totalAmount: 110,
       estimatedAmount: 110,
       finalAmount: 110,
-      advancePayment: 33,
       advanceAmount: 33,
       remainingAmount: 77,
     });

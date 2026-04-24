@@ -83,6 +83,8 @@ function assertProductionIntegrationEnv() {
   if (refreshTokenSecret.length < 32) {
     throw new Error("JWT_SECRET must be at least 32 characters");
   }
+
+  requireEnv("METRICS_SECRET");
 }
 
 function parseCorsOrigins() {
@@ -106,6 +108,10 @@ function applyOptionalDefaults() {
     WORKER_CONCURRENCY_NOTIFICATION: "10",
     WORKER_CONCURRENCY_EMAIL: "5",
     WORKER_CONCURRENCY_DEFAULT: "3",
+    QUEUE_CONCURRENCY_WEBHOOKS: "5",
+    QUEUE_CONCURRENCY_PAYMENTS: "3",
+    QUEUE_CONCURRENCY_NOTIFICATIONS: "10",
+    QUEUE_CONCURRENCY_RECONCILIATION: "2",
   };
 
   for (const [key, fallback] of Object.entries(defaults)) {
@@ -167,6 +173,12 @@ function validateEnv() {
   env.enablePayments = triBool("ENABLE_PAYMENTS", true);
   env.enableEmails = triBool("ENABLE_EMAILS", true);
   env.enableNotifications = triBool("ENABLE_NOTIFICATIONS", true);
+
+  const metricsEnabled = String(process.env.ENABLE_METRICS || "true").trim().toLowerCase() !== "false";
+  const metricsSecret = String(process.env.METRICS_SECRET || "").trim();
+  if (metricsEnabled && !metricsSecret) {
+    logger.warn("METRICS_SECRET is missing. /metrics endpoint will be denied with 403 until configured.");
+  }
 }
 
 function startupIntegrationStatus() {

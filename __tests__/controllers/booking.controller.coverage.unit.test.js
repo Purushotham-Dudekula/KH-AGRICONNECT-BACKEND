@@ -8,7 +8,10 @@ jest.mock("../../src/utils/apiResponse", () => ({
 jest.mock("../../src/models/booking.model", () => ({
   create: jest.fn(),
   findById: jest.fn(),
+  findOne: jest.fn(),
+  findOneAndUpdate: jest.fn(),
   find: jest.fn(),
+  exists: jest.fn(),
   updateOne: jest.fn(),
   FARMER_ACTIVE_BOOKING_STATUSES: ["pending"],
 }));
@@ -24,6 +27,7 @@ jest.mock("../../src/services/notification.service", () => ({ notifyUser: jest.f
 jest.mock("../../src/services/payment.service", () => ({ verifyPayment: jest.fn(), fetchPaymentAmountRupees: jest.fn(), isPaymentIdReused: jest.fn() }));
 jest.mock("../../src/services/ledger.service", () => ({ logPaymentSuccess: jest.fn() }));
 jest.mock("../../src/services/bookingSettlement.service", () => ({ applyBookingSettlementAfterFullPayment: jest.fn() }));
+jest.mock("../../src/services/bookingLifecycle.service", () => ({ createBookingFlow: jest.fn() }));
 jest.mock("../../src/services/razorpayStatus.service", () => ({ fetchRazorpayPaymentStatus: jest.fn() }));
 jest.mock("../../src/services/paymentFinalizer.service", () => ({ finalizeRazorpayPaymentCaptured: jest.fn() }));
 jest.mock("../../src/services/operatorEligibility.service", () => ({ canOperatorServeBookings: jest.fn() }));
@@ -35,15 +39,39 @@ jest.mock("../../src/services/commissionCache.service", () => ({ getActiveCommis
 jest.mock("../../src/services/pricingCache.service", () => ({ getPricingByServiceTypeCached: jest.fn() }));
 
 const Tractor = require("../../src/models/tractor.model");
+const Booking = require("../../src/models/booking.model");
+const User = require("../../src/models/user.model");
 const { getActiveCommissionCached } = require("../../src/services/commissionCache.service");
 const { getPricingByServiceTypeCached } = require("../../src/services/pricingCache.service");
+const { canOperatorServeBookings } = require("../../src/services/operatorEligibility.service");
+const { createBookingFlow } = require("../../src/services/bookingLifecycle.service");
 
 function makeRes() {
   return { status: jest.fn().mockReturnThis(), json: jest.fn() };
 }
 
 describe("booking.controller (coverage unit)", () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    Booking.exists.mockResolvedValue(false);
+    getPricingByServiceTypeCached.mockResolvedValue({ pricePerAcre: 10 });
+    getActiveCommissionCached.mockResolvedValue({ percentage: 10 });
+    User.findById.mockReturnValue({ select: jest.fn().mockResolvedValue({ role: "operator" }) });
+    canOperatorServeBookings.mockResolvedValue(true);
+    Tractor.findById.mockReturnValue({
+      lean: jest.fn().mockResolvedValue({
+        _id: "507f1f77bcf86cd799439011",
+        operatorId: "507f1f77bcf86cd799439011",
+        verificationStatus: "approved",
+        isAvailable: true,
+        machineryTypes: ["x"],
+      }),
+    });
+    createBookingFlow.mockResolvedValue({ _id: "507f1f77bcf86cd799439099" });
+    Booking.findById.mockReturnValue({
+      populate: jest.fn().mockResolvedValue({ _id: "507f1f77bcf86cd799439099" }),
+    });
+  });
 
   test("createBooking -> 403 for non-farmer", async () => {
     const { createBooking } = require("../../src/controllers/booking.controller");
@@ -171,6 +199,59 @@ describe("booking.controller (coverage unit)", () => {
       res,
       next
     );
+    expect(next).toHaveBeenCalledWith(expect.any(Error));
+  });
+
+  test("createBooking -> 409 when farmer already has active booking", async () => {
+    const { createBooking } = require("../../src/controllers/booking.controller");
+    Booking.exists.mockResolvedValueOnce(true);
+    const res = makeRes();
+    const next = jest.fn();
+    await createBooking(
+      {
+        user: { role: "farmer", landArea: 1, _id: "507f1f77bcf86cd799439012" },
+        body: {
+          operatorId: "507f1f77bcf86cd799439011",
+          tractorId: "507f1f77bcf86cd799439011",
+          date: "2099-01-01",
+          time: "10:00",
+          serviceType: "x",
+        },
+      },
+      res,
+      next
+    );
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 409 }));
+  });
+
+  test("createBooking -> 400 invalid unsupported tractor service type", async () => {
+    const { createBooking } = require("../../src/controllers/booking.controller");
+    Tractor.findById.mockReturnValueOnce({
+      lean: jest.fn().mockResolvedValue({
+        _id: "507f1f77bcf86cd799439011",
+        operatorId: "507f1f77bcf86cd799439011",
+        verificationStatus: "approved",
+        isAvailable: true,
+        machineryTypes: ["rotavator"],
+      }),
+    });
+    const res = makeRes();
+    const next = jest.fn();
+    await createBooking(
+      {
+        user: { role: "farmer", landArea: 1, _id: "507f1f77bcf86cd799439012" },
+        body: {
+          operatorId: "507f1f77bcf86cd799439011",
+          tractorId: "507f1f77bcf86cd799439011",
+          date: "2099-01-01",
+          time: "10:00",
+          serviceType: "x",
+        },
+      },
+      res,
+      next
+    );
+    expect(res.status).toHaveBeenCalledWith(400);
     expect(next).toHaveBeenCalledWith(expect.any(Error));
   });
 });

@@ -123,6 +123,60 @@ describe("bookingPaymentLock.cron", () => {
     );
   });
 
+  test("expireOnce skips cancellation when lock expiry moved forward mid-transaction", async () => {
+    const id = new mongoose.Types.ObjectId();
+    const save = jest.fn().mockResolvedValue(undefined);
+    const row = {
+      _id: id,
+      status: "payment_pending",
+      lockExpiresAt: new Date(Date.now() + 5 * 60 * 1000),
+      save,
+    };
+
+    Booking.find.mockReturnValue({
+      select: () => ({
+        limit: () => ({
+          lean: jest.fn().mockResolvedValue([{ _id: id, status: "payment_pending" }]),
+        }),
+      }),
+    });
+    Booking.findOne.mockImplementation(() => ({
+      session: () => Promise.resolve(row),
+    }));
+
+    await expireOnce();
+
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  test("expireOnce handles cancellation save failure gracefully", async () => {
+    const id = new mongoose.Types.ObjectId();
+    const row = {
+      _id: id,
+      status: "payment_pending",
+      lockExpiresAt: new Date(Date.now() - 60_000),
+      save: jest.fn().mockRejectedValue(new Error("save failed")),
+    };
+    Booking.find.mockReturnValue({
+      select: () => ({
+        limit: () => ({
+          lean: jest.fn().mockResolvedValue([{ _id: id, status: "payment_pending" }]),
+        }),
+      }),
+    });
+    Booking.findOne.mockImplementation(() => ({
+      session: () => Promise.resolve(row),
+    }));
+    jest.spyOn(logger, "error").mockImplementation(() => {});
+
+    await expireOnce();
+
+    expect(logger.error).toHaveBeenCalledWith(
+      "[LOCK_EXPIRED] expiry transaction failed",
+      expect.objectContaining({ bookingId: String(id) })
+    );
+  });
+
   test("scheduleBookingPaymentLockExpiry does not register cron in test env", () => {
     const cron = require("node-cron");
     const spy = jest.spyOn(cron, "schedule").mockImplementation(() => {});

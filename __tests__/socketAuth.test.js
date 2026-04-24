@@ -1,84 +1,33 @@
 const http = require("http");
 const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
-const { Server } = require("socket.io");
 const { io: ioClient } = require("socket.io-client");
 
 const User = require("../src/models/user.model");
-const {
-  connectMongoMemory,
-  disconnectMongoMemory,
-  resetDatabase,
-} = require("./helpers/mongoMemoryHarness");
+const Booking = require("../src/models/booking.model");
+const { createApp } = require("../src/app");
+const { logger } = require("../src/utils/logger");
+const { attachSocketGateway } = require("../src/socket/socket.gateway");
+const { connectMongoMemory, disconnectMongoMemory, resetDatabase } = require("./helpers/mongoMemoryHarness");
 
-describe("socket.io authentication", () => {
+describe("socket.io security and legacy compatibility", () => {
+  let app;
   let httpServer;
   let io;
   let baseUrl;
-  let user;
-  let otherUser;
+  let farmer;
+  let operator;
+  let otherFarmer;
+  let bookingForFarmer;
+  let bookingForOperator;
+  let bookingOtherUser;
 
   async function startSocketServer() {
-    httpServer = http.createServer();
-    io = new Server(httpServer, { cors: { origin: "*" } });
-
-    io.use(async (socket, next) => {
-      try {
-        const auth = socket.handshake.auth || {};
-        const header = socket.handshake.headers?.authorization;
-        const token =
-          (typeof auth.token === "string" && auth.token) ||
-          (typeof header === "string" && header.startsWith("Bearer ")
-            ? header.slice(7).trim()
-            : null);
-
-        if (!token) {
-          return next(new Error("Authentication required"));
-        }
-
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        if (decoded.scope === "admin" || !decoded.id) {
-          return next(new Error("Invalid token"));
-        }
-
-        const uid = String(decoded.id);
-        if (!mongoose.Types.ObjectId.isValid(uid)) {
-          return next(new Error("Invalid token"));
-        }
-
-        const dbUser = await User.findById(uid).select("isBlocked").lean();
-        if (!dbUser || dbUser.isBlocked === true) {
-          return next(new Error("Authentication failed"));
-        }
-
-        socket.data.userId = uid;
-        return next();
-      } catch (err) {
-        if (err.name === "JsonWebTokenError" || err.name === "TokenExpiredError") {
-          return next(new Error("Authentication failed"));
-        }
-        return next(err);
-      }
-    });
-
-    io.on("connection", (socket) => {
-      const userId = socket.data.userId;
-      socket.join(`user:${userId}`);
-
-      socket.on("subscribe_user", (requestedUserId) => {
-        if (
-          typeof requestedUserId === "string" &&
-          mongoose.Types.ObjectId.isValid(requestedUserId) &&
-          String(requestedUserId) === String(userId)
-        ) {
-          socket.join(`user:${userId}`);
-        }
-      });
-    });
-
+    app = createApp();
+    httpServer = http.createServer(app);
+    io = attachSocketGateway(httpServer, { corsOrigins: "*", app });
     await new Promise((resolve) => httpServer.listen(0, resolve));
-    const { port } = httpServer.address();
-    baseUrl = `http://127.0.0.1:${port}`;
+    baseUrl = `http://127.0.0.1:${httpServer.address().port}`;
   }
 
   async function stopSocketServer() {
@@ -122,74 +71,154 @@ describe("socket.io authentication", () => {
     await resetDatabase();
     await startSocketServer();
 
-    user = await User.create({
+    farmer = await User.create({
       phone: "+919900000101",
       role: "farmer",
-      name: "Socket User",
+      name: "Socket Farmer",
       verificationStatus: "approved",
     });
-    otherUser = await User.create({
+    operator = await User.create({
       phone: "+919900000102",
-      role: "farmer",
-      name: "Other User",
+      role: "operator",
+      name: "Socket Operator",
       verificationStatus: "approved",
+    });
+    otherFarmer = await User.create({
+      phone: "+919900000103",
+      role: "farmer",
+      name: "Other Farmer",
+      verificationStatus: "approved",
+    });
+
+    bookingForFarmer = await Booking.create({
+      farmer: farmer._id,
+      operator: operator._id,
+      tractor: new mongoose.Types.ObjectId(),
+      serviceType: "int_test_svc",
+      date: new Date(Date.now() + 86400000),
+      time: "10:00",
+      status: "pending",
+      paymentStatus: "no_payment",
+    });
+    bookingForOperator = await Booking.create({
+      farmer: otherFarmer._id,
+      operator: operator._id,
+      tractor: new mongoose.Types.ObjectId(),
+      serviceType: "int_test_svc",
+      date: new Date(Date.now() + 2 * 86400000),
+      time: "11:00",
+      status: "accepted",
+      paymentStatus: "advance_due",
+    });
+    bookingOtherUser = await Booking.create({
+      farmer: otherFarmer._id,
+      operator: new mongoose.Types.ObjectId(),
+      tractor: new mongoose.Types.ObjectId(),
+      serviceType: "int_test_svc",
+      date: new Date(Date.now() + 3 * 86400000),
+      time: "12:00",
+      status: "pending",
+      paymentStatus: "no_payment",
     });
   });
 
   afterEach(async () => {
+    jest.restoreAllMocks();
     await stopSocketServer();
   });
 
-  test("connection with valid user JWT should connect successfully", async () => {
-    const token = jwt.sign({ id: String(user._id) }, process.env.JWT_SECRET, { expiresIn: "1h" });
-    const socket = await connectWithToken(token);
+  test("auth enforcement: valid farmer and operator JWT connect", async () => {
+    const farmerToken = jwt.sign({ id: String(farmer._id) }, process.env.JWT_SECRET, { expiresIn: "1h" });
+    const operatorToken = jwt.sign({ id: String(operator._id) }, process.env.JWT_SECRET, { expiresIn: "1h" });
+    const farmerSocket = await connectWithToken(farmerToken);
+    const operatorSocket = await connectWithToken(operatorToken);
 
-    expect(socket.connected).toBe(true);
-    const ownRoom = io.sockets.adapter.rooms.get(`user:${String(user._id)}`);
-    expect(ownRoom?.has(socket.id)).toBe(true);
+    expect(farmerSocket.connected).toBe(true);
+    expect(operatorSocket.connected).toBe(true);
 
-    socket.close();
+    farmerSocket.close();
+    operatorSocket.close();
   });
 
-  test("connection with no token should be rejected", async () => {
-    await expect(connectWithToken(null)).rejects.toMatchObject({
-      message: "Authentication required",
-    });
-  });
-
-  test("connection with expired JWT should be rejected", async () => {
-    const expiredToken = jwt.sign({ id: String(user._id) }, process.env.JWT_SECRET, { expiresIn: -10 });
-
-    await expect(connectWithToken(expiredToken)).rejects.toMatchObject({
-      message: "Authentication failed",
-    });
-  });
-
-  test("connection with admin-scoped JWT should be rejected", async () => {
-    const adminScopedToken = jwt.sign(
-      { id: String(user._id), scope: "admin" },
+  test("auth enforcement: admin tokenType token is rejected", async () => {
+    const adminToken = jwt.sign(
+      { id: String(farmer._id), tokenType: "admin" },
       process.env.JWT_SECRET,
       { expiresIn: "1h" }
     );
-
-    await expect(connectWithToken(adminScopedToken)).rejects.toMatchObject({
-      message: "Invalid token",
-    });
+    await expect(connectWithToken(adminToken)).rejects.toMatchObject({ message: "Invalid token" });
   });
 
-  test("cross-user room subscription attempt should be blocked", async () => {
-    const token = jwt.sign({ id: String(user._id) }, process.env.JWT_SECRET, { expiresIn: "1h" });
-    const socket = await connectWithToken(token);
+  test("auth enforcement: expired JWT is rejected", async () => {
+    const expiredToken = jwt.sign({ id: String(farmer._id) }, process.env.JWT_SECRET, { expiresIn: -10 });
+    await expect(connectWithToken(expiredToken)).rejects.toMatchObject({ message: "Authentication failed" });
+  });
 
-    socket.emit("subscribe_user", String(otherUser._id));
-    await new Promise((resolve) => setTimeout(resolve, 60));
+  test("auth enforcement: missing token is rejected", async () => {
+    await expect(connectWithToken(null)).rejects.toMatchObject({ message: "Authentication required" });
+  });
 
-    const ownRoom = io.sockets.adapter.rooms.get(`user:${String(user._id)}`);
-    const otherRoom = io.sockets.adapter.rooms.get(`user:${String(otherUser._id)}`);
+  test("room subscription: farmer can subscribe to own booking room", async () => {
+    const farmerToken = jwt.sign({ id: String(farmer._id) }, process.env.JWT_SECRET, { expiresIn: "1h" });
+    const socket = await connectWithToken(farmerToken);
+    socket.emit("subscribe_booking", String(bookingForFarmer._id));
+    await new Promise((resolve) => setTimeout(resolve, 70));
 
-    expect(ownRoom?.has(socket.id)).toBe(true);
-    expect(otherRoom?.has(socket.id) || false).toBe(false);
+    const room = io.sockets.adapter.rooms.get(`booking:${String(bookingForFarmer._id)}`);
+    expect(room?.has(socket.id)).toBe(true);
+    socket.close();
+  });
 
+  test("room subscription: farmer cannot subscribe to another user's booking room", async () => {
+    const farmerToken = jwt.sign({ id: String(farmer._id) }, process.env.JWT_SECRET, { expiresIn: "1h" });
+    const socket = await connectWithToken(farmerToken);
+    socket.emit("subscribe_booking", String(bookingOtherUser._id));
+    await new Promise((resolve) => setTimeout(resolve, 70));
+
+    const room = io.sockets.adapter.rooms.get(`booking:${String(bookingOtherUser._id)}`);
+    expect(room?.has(socket.id) || false).toBe(false);
+    socket.close();
+  });
+
+  test("room subscription: operator can subscribe to assigned booking room", async () => {
+    const operatorToken = jwt.sign({ id: String(operator._id) }, process.env.JWT_SECRET, { expiresIn: "1h" });
+    const socket = await connectWithToken(operatorToken);
+    socket.emit("subscribe_booking", String(bookingForOperator._id));
+    await new Promise((resolve) => setTimeout(resolve, 70));
+
+    const room = io.sockets.adapter.rooms.get(`booking:${String(bookingForOperator._id)}`);
+    expect(room?.has(socket.id)).toBe(true);
+    socket.close();
+  });
+
+  test("legacy subscribe_user: matching id works and logs deprecation warning", async () => {
+    const warnSpy = jest.spyOn(logger, "warn").mockImplementation(() => {});
+    const farmerToken = jwt.sign({ id: String(farmer._id) }, process.env.JWT_SECRET, { expiresIn: "1h" });
+    const socket = await connectWithToken(farmerToken);
+    socket.emit("subscribe_user", String(farmer._id));
+    await new Promise((resolve) => setTimeout(resolve, 80));
+
+    const room = io.sockets.adapter.rooms.get(`user:${String(farmer._id)}`);
+    expect(room?.has(socket.id)).toBe(true);
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: "subscribe_user",
+        socketId: socket.id,
+        userId: String(farmer._id),
+      }),
+      expect.stringContaining("DEPRECATED: subscribe_user event received")
+    );
+    socket.close();
+  });
+
+  test("legacy subscribe_user: mismatched id is blocked", async () => {
+    const farmerToken = jwt.sign({ id: String(farmer._id) }, process.env.JWT_SECRET, { expiresIn: "1h" });
+    const socket = await connectWithToken(farmerToken);
+    socket.emit("subscribe_user", String(otherFarmer._id));
+    await new Promise((resolve) => setTimeout(resolve, 70));
+
+    const room = io.sockets.adapter.rooms.get(`user:${String(otherFarmer._id)}`);
+    expect(room?.has(socket.id) || false).toBe(false);
     socket.close();
   });
 });

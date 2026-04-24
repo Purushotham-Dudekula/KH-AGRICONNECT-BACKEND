@@ -5,10 +5,11 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
+    "start:prod": "pm2 start ecosystem.config.js --env production",
     "dev": "nodemon server.js",
     "test": "jest --runInBand",
     "coverage": "jest --runInBand --coverage",
-    "prepare": "npm audit --omit=dev || true",
+    "prepare": "npm audit --omit=dev || echo \"npm audit warnings ignored\"",
     "lint": "eslint .",
     "format": "prettier --write \"src/**/*.js\" \"*.js\"",
     "format:check": "prettier --check \"src/**/*.js\" \"*.js\""
@@ -57,6 +58,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.2.0",
+    "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-n": "^17.24.0",
     "globals": "^17.5.0",
     "jest": "^30.3.0",

@@ -1,6 +1,10 @@
 const mongoose = require("mongoose");
-const { MongoMemoryServer } = require("mongodb-memory-server");
 const Booking = require("../../../src/models/booking.model");
+const {
+  connectMongoMemory,
+  disconnectMongoMemory,
+  resetDatabase,
+} = require("../../helpers/mongoMemoryHarness");
 
 function buildBooking(status, overrides = {}) {
   return {
@@ -16,21 +20,16 @@ function buildBooking(status, overrides = {}) {
 }
 
 describe("cron booking status filters audit", () => {
-  let mongo;
-
   beforeAll(async () => {
-    mongo = await MongoMemoryServer.create();
-    await mongoose.connect(mongo.getUri());
+    await connectMongoMemory();
   });
 
   afterAll(async () => {
-    await mongoose.connection.dropDatabase();
-    await mongoose.connection.close();
-    await mongo.stop();
+    await disconnectMongoMemory();
   });
 
   beforeEach(async () => {
-    await Booking.deleteMany({});
+    await resetDatabase();
   });
 
   test("bookingPaymentLock filter matches only expired payment_pending bookings", async () => {
@@ -52,13 +51,15 @@ describe("cron booking status filters audit", () => {
     expect(matchedIds).toEqual([String(docs[0]._id)]);
   });
 
-  test("bookingReminder filter matches only pending/accepted/confirmed bookings", async () => {
+  test("bookingReminder filter includes only active upcoming statuses", async () => {
     const docs = await Booking.create([
       buildBooking("pending"),
       buildBooking("accepted"),
       buildBooking("confirmed"),
+      buildBooking("in_progress"),
       buildBooking("completed"),
       buildBooking("cancelled"),
+      buildBooking("payment_pending"),
     ]);
 
     const filter = {

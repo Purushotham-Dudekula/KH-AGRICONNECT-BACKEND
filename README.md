@@ -53,6 +53,19 @@ Atlas-style `MONGO_URI` (`mongodb+srv` or host containing `mongodb.net`), plus *
 | `SENTRY_DSN` | Error tracking |
 | `GOOGLE_MAPS_API_KEY` | Distance/duration; else Haversine fallback |
 
+### Queue Configuration
+
+BullMQ worker concurrency is explicitly configurable per queue:
+
+| Variable | Default | Queue | Purpose |
+|----------|---------|-------|---------|
+| `QUEUE_CONCURRENCY_NOTIFICATIONS` | `10` | `notificationQueue` | High-volume user notifications; fast jobs |
+| `QUEUE_CONCURRENCY_WEBHOOKS` | `5` | `webhookQueue` | External provider webhook finalization; moderate concurrency |
+| `QUEUE_CONCURRENCY_PAYMENTS` | `3` | `paymentQueue` | Financial reconciliation/payment jobs; conservative concurrency |
+| `QUEUE_CONCURRENCY_RECONCILIATION` | `2` | `paymentQueue` (reconciliation tuning) | Batch reconciliation guidance for heavier jobs |
+
+Recommended starting values for production (500–2000 users): notifications `10`, webhooks `5`, payments `3`, reconciliation `2`. Tune gradually with queue lag and DB/Redis metrics.
+
 ---
 
 ## Local development & Postman
@@ -281,6 +294,12 @@ External Services:
 - OTP Service
 - Notification Service
 
+Controller layout (modularized):
+- `src/controllers/admin.controller.js` → compatibility export for `src/controllers/admin/index.js`
+- `src/controllers/admin/` → `admin.auth.controller.js`, `admin.booking.controller.js`, `admin.payment.controller.js`, `admin.user.controller.js`, `admin.tractor.controller.js`
+- `src/controllers/booking.controller.js` → compatibility export for `src/controllers/booking/index.js`
+- `src/controllers/booking/` → `booking.create.controller.js`, `booking.lifecycle.controller.js`, `booking.payment.controller.js`, `booking.cancel.controller.js`, `booking.query.controller.js`
+
 ## Production Highlights
 
 - **Auth security hardening:** OTP verification uses atomic consume semantics and attempt limits; access/refresh token handling is separated (`tokenType`) and refresh tokens are rejected on access-protected routes.
@@ -336,7 +355,7 @@ npm test
 
 - Overall coverage is around **71% statements** and **57% branches**.
 - Stronger areas include **review controller**, **cache service**, **webhook/payment queue flows**, and broad **auth/booking/payment integration paths**.
-- Largest remaining low-coverage surfaces are very large controllers with many guarded branches (`booking.controller.js`, `admin.controller.js`).
+- Largest remaining low-coverage surfaces are the split booking/admin domain sub-controllers with many guarded branches (`src/controllers/booking/*.controller.js`, `src/controllers/admin/*.controller.js`).
 
 ### Updates (2026-04-07)
 

@@ -99,7 +99,6 @@ describe("booking.controller critical validation and authorization branches", ()
         _id: new mongoose.Types.ObjectId(),
         farmer: userId,
         advanceAmount: 200,
-        advancePayment: 200,
       }),
     });
 
@@ -128,7 +127,6 @@ describe("booking.controller critical validation and authorization branches", ()
         _id: new mongoose.Types.ObjectId(),
         farmer: userId,
         advanceAmount: 500,
-        advancePayment: 500,
       }),
     });
 

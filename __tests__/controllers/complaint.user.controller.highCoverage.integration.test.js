@@ -137,7 +137,6 @@ describe("complaint.controller user API (high coverage)", () => {
       totalAmount: 110,
       estimatedAmount: 110,
       finalAmount: 110,
-      advancePayment: 33,
       advanceAmount: 33,
       remainingAmount: 77,
     });
@@ -174,7 +173,6 @@ describe("complaint.controller user API (high coverage)", () => {
       totalAmount: 110,
       estimatedAmount: 110,
       finalAmount: 110,
-      advancePayment: 33,
       advanceAmount: 33,
       remainingAmount: 77,
     });
@@ -188,7 +186,7 @@ describe("complaint.controller user API (high coverage)", () => {
       });
     expect(res.status).toBe(400);
     expect(res.body.success).toBe(false);
-    expect(res.body.message).toBe("You cannot file a complaint against your own booking");
+    expect(res.body.message).toBe("You cannot file a complaint against your own booking.");
   });
 
   test("POST /complaints operator on own booking → 400", async () => {
@@ -210,7 +208,6 @@ describe("complaint.controller user API (high coverage)", () => {
       totalAmount: 110,
       estimatedAmount: 110,
       finalAmount: 110,
-      advancePayment: 33,
       advanceAmount: 33,
       remainingAmount: 77,
     });
@@ -224,10 +221,10 @@ describe("complaint.controller user API (high coverage)", () => {
       });
     expect(res.status).toBe(400);
     expect(res.body.success).toBe(false);
-    expect(res.body.message).toBe("You cannot file a complaint against your own booking");
+    expect(res.body.message).toBe("You cannot file a complaint against your own booking.");
   });
 
-  test("POST /complaints with booking → 201", async () => {
+  test("POST /complaints farmer on own booking → 400", async () => {
     const { farmer, farmerToken, operator, tractor } = await seedBookingFixtures();
     const booking = await Booking.create({
       farmer: farmer._id,
@@ -246,7 +243,6 @@ describe("complaint.controller user API (high coverage)", () => {
       totalAmount: 110,
       estimatedAmount: 110,
       finalAmount: 110,
-      advancePayment: 33,
       advanceAmount: 33,
       remainingAmount: 77,
     });
@@ -259,9 +255,51 @@ describe("complaint.controller user API (high coverage)", () => {
         bookingId: String(booking._id),
         images: ["  https://example.com/a.png  "],
       });
+    expect(res.status).toBe(400);
+    expect(res.body.success).toBe(false);
+    expect(res.body.message).toBe("You cannot file a complaint against your own booking.");
+  });
+
+  test("POST /complaints operator against another booking → 201", async () => {
+    const { operator, operatorToken, tractor } = await seedBookingFixtures();
+    const otherOperator = await User.create({
+      phone: "+919222201234",
+      role: "operator",
+      name: "Other Operator",
+      verificationStatus: "approved",
+    });
+    const booking = await Booking.create({
+      farmer: operator._id,
+      operator: otherOperator._id,
+      tractor: tractor._id,
+      status: "pending",
+      paymentStatus: "no_payment",
+      landArea: 5,
+      serviceType: "int_test_svc",
+      date: new Date(Date.now() + 86400000),
+      time: "10:00",
+      address: "A",
+      baseAmount: 100,
+      gstAmount: 0,
+      platformFee: 10,
+      totalAmount: 110,
+      estimatedAmount: 110,
+      finalAmount: 110,
+      advanceAmount: 33,
+      remainingAmount: 77,
+    });
+
+    const res = await request(app)
+      .post("/api/v1/complaints")
+      .set("Authorization", `Bearer ${operatorToken}`)
+      .send({
+        message: "Issue on assigned operator",
+        category: "Payment",
+        bookingId: String(booking._id),
+      });
+
     expect(res.status).toBe(201);
     expect(res.body.success).toBe(true);
-    expect(res.body.data.complaint.bookingId).toBeTruthy();
   });
 
   test("GET /complaints → 200", async () => {

@@ -6,6 +6,12 @@ const { createBullConnection } = require("./redis.connection");
 
 const QUEUE_NAME = "notificationQueue";
 const DLQ_NAME = "notificationQueueDLQ";
+const NOTIFICATION_CONCURRENCY = Number.parseInt(
+  process.env.QUEUE_CONCURRENCY_NOTIFICATIONS ||
+    process.env.WORKER_CONCURRENCY_NOTIFICATION ||
+    "10",
+  10
+);
 
 function bullAvailable() {
   try {
@@ -68,7 +74,9 @@ function startNotificationWorker(processFn) {
     },
     {
       connection,
-      concurrency: parseInt(process.env.WORKER_CONCURRENCY_NOTIFICATION || "10"),
+      concurrency: Number.isFinite(NOTIFICATION_CONCURRENCY) && NOTIFICATION_CONCURRENCY > 0
+        ? NOTIFICATION_CONCURRENCY
+        : 10,
     }
   );
 
@@ -141,7 +149,13 @@ function startNotificationWorker(processFn) {
     });
   });
 
-  logger.info("[queue] Notification worker started", { queue: QUEUE_NAME });
+  logger.info("[queue] Notification worker started", {
+    queue: QUEUE_NAME,
+    concurrency:
+      Number.isFinite(NOTIFICATION_CONCURRENCY) && NOTIFICATION_CONCURRENCY > 0
+        ? NOTIFICATION_CONCURRENCY
+        : 10,
+  });
   return notificationWorker;
 }
 

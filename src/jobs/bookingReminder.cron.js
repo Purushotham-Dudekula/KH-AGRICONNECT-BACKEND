@@ -56,7 +56,7 @@ function scheduleBookingReminders(app) {
     try {
       const now = Date.now();
       const target = now + REMINDER_WINDOW_MIN * 60 * 1000;
-      // Filter verified correct — 2026-04-21
+      // Fetch only bookings that are active and upcoming — NOT completed, cancelled, or in-progress.
       const reminderFilter = {
         status: { $in: ["pending", "accepted", "confirmed"] },
       };

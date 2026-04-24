@@ -10,6 +10,7 @@
  * - Does NOT run automatically at startup.
  * - Only drops the index if it exists and matches the legacy key pattern.
  */
+/* eslint-disable no-console */
 const mongoose = require("mongoose");
 const { connectDB } = require("../src/config/db");
 const { env } = require("../src/config/env");

@@ -32,7 +32,7 @@ const mongoose = require("mongoose");
  * - platformFee: KH Agriconnect fee slice.
  * - totalAmount: baseAmount + gstAmount + platformFee (what the customer sees as total).
  * - operatorEarning: operator share after full payment settlement (totalAmount − platformFee − GST slice).
- * - advancePayment / remainingAmount: instalments derived from business rules (e.g. 20% advance).
+ * - advanceAmount / remainingAmount: instalments derived from business rules (e.g. 20% advance).
  *
  * Cancellation / refunds
  * - cancelledBy: who initiated cancellation (audit).
@@ -176,15 +176,7 @@ const bookingSchema = new mongoose.Schema(
       trim: true,
       default: "",
     },
-    advancePayment: {
-      type: Number,
-      min: 0,
-      default: 0,
-    },
-    /**
-     * Production naming for transparency in API responses.
-     * Kept alongside `advancePayment` for backward compatibility.
-     */
+    // advanceAmount: amount paid upfront at booking creation. Do not add aliases.
     advanceAmount: {
       type: Number,
       min: 0,
@@ -347,25 +339,8 @@ bookingSchema.index({ status: 1, updatedAt: 1 });
 // Admin “all bookings” and time-ordered scans
 bookingSchema.index({ createdAt: -1 });
 
-/** Mutates plain object or serialized booking: collapse duplicate advance instalment fields for API output. */
-function applyAdvanceFieldDedupe(obj) {
-  if (!obj || typeof obj !== "object") return obj;
-  const ap = obj.advancePayment;
-  const aa = obj.advanceAmount;
-  if (ap != null && aa != null && Number(ap) === Number(aa)) {
-    delete obj.advancePayment;
-  } else if (ap != null && (aa === undefined || aa === null)) {
-    obj.advanceAmount = Number(ap);
-    delete obj.advancePayment;
-  } else if (aa != null && (ap === undefined || ap === null)) {
-    obj.advancePayment = Number(aa);
-  }
-  return obj;
-}
-
 function stripBookingInternals(_doc, ret) {
   delete ret.__v;
-  applyAdvanceFieldDedupe(ret);
   return ret;
 }
 
@@ -381,7 +356,6 @@ bookingSchema.set("toObject", {
 const Booking = mongoose.model("Booking", bookingSchema);
 
 module.exports = Booking;
-module.exports.applyAdvanceFieldDedupe = applyAdvanceFieldDedupe;
 module.exports.BOOKING_STATUSES = BOOKING_STATUSES;
 module.exports.PAYMENT_STATUSES = PAYMENT_STATUSES;
 module.exports.FARMER_ACTIVE_BOOKING_STATUSES = FARMER_ACTIVE_BOOKING_STATUSES;

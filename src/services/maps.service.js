@@ -5,8 +5,35 @@ const GOOGLE_DISTANCE_MATRIX_URL = "https://maps.googleapis.com/maps/api/distanc
 const FALLBACK_SPEED_KMH = 30;
 let didLogMissingMapsKeyFallback = false;
 
+const INVALID_COORDS_MESSAGE =
+  "Invalid coordinates. Latitude must be -90 to 90, longitude -180 to 180.";
+
 function round2(n) {
   return Math.round(n * 100) / 100;
+}
+
+function isValidLatitude(n) {
+  return Number.isFinite(n) && n >= -90 && n <= 90;
+}
+
+function isValidLongitude(n) {
+  return Number.isFinite(n) && n >= -180 && n <= 180;
+}
+
+function assertValidCoordinates(point) {
+  if (point == null || point.lat == null || point.lng == null) {
+    const err = new Error(INVALID_COORDS_MESSAGE);
+    err.code = "INVALID_COORDINATES";
+    throw err;
+  }
+  const lat = Number(point.lat);
+  const lng = Number(point.lng);
+  if (!isValidLatitude(lat) || !isValidLongitude(lng)) {
+    const err = new Error(INVALID_COORDS_MESSAGE);
+    err.code = "INVALID_COORDINATES";
+    throw err;
+  }
+  return { lat, lng };
 }
 
 function haversineKm(lat1, lon1, lat2, lon2) {
@@ -34,14 +61,8 @@ function fallbackDistanceAndDuration(origin, destination) {
  * @returns {Promise<{ distanceKm: number, durationMinutes: number }>}
  */
 async function getDistanceAndETA(origin, destination) {
-  const oLat = Number(origin?.lat);
-  const oLng = Number(origin?.lng);
-  const dLat = Number(destination?.lat);
-  const dLng = Number(destination?.lng);
-
-  if (![oLat, oLng, dLat, dLng].every((n) => Number.isFinite(n))) {
-    throw new Error("origin and destination must include valid lat and lng.");
-  }
+  const { lat: oLat, lng: oLng } = assertValidCoordinates(origin);
+  const { lat: dLat, lng: dLng } = assertValidCoordinates(destination);
 
   const key = process.env.GOOGLE_MAPS_API_KEY;
   if (!key || !String(key).trim()) {
@@ -104,4 +125,7 @@ async function getDistanceAndETA(origin, destination) {
   }
 }
 
-module.exports = { getDistanceAndETA };
+module.exports = {
+  getDistanceAndETA,
+  __testables: { INVALID_COORDS_MESSAGE, assertValidCoordinates, isValidLatitude, isValidLongitude },
+};

@@ -149,7 +149,6 @@ describe("booking.controller validation matrix (extra integration)", () => {
       totalAmount: 110,
       estimatedAmount: 110,
       finalAmount: 110,
-      advancePayment: 20,
       advanceAmount: 20,
       remainingAmount: 90,
     });

@@ -3,7 +3,6 @@ require("dotenv").config();
 const http = require("http");
 const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
-const { Server } = require("socket.io");
 const { createApp } = require("./src/app");
 const { connectDB } = require("./src/config/db");
 const { env, validateEnv, startupIntegrationStatus } = require("./src/config/env");
@@ -24,6 +23,7 @@ const { startWebhookWorker } = require("./src/queues/webhook.queue");
 const { startPaymentWorker } = require("./src/queues/payment.queue");
 const { startNotificationWorker } = require("./src/queues/notification.queue");
 const Notification = require("./src/models/notification.model");
+const { attachSocketGateway } = require("./src/socket/socket.gateway");
 
 let httpServerRef = null;
 let ioRef = null;
@@ -167,12 +167,7 @@ async function start() {
   httpServer.timeout = 120000;
   httpServerRef = httpServer;
   const socketOrigins = env.corsOrigins && env.corsOrigins.length > 0 ? env.corsOrigins : false;
-  const io = new Server(httpServer, {
-    cors: {
-      origin: socketOrigins,
-      credentials: true,
-    },
-  });
+  const io = attachSocketGateway(httpServer, { corsOrigins: socketOrigins, app });
 
   if (shouldUseSocketIoRedisAdapter()) {
     try {
@@ -191,47 +186,6 @@ async function start() {
     }
   }
 
-  io.use(async (socket, next) => {
-    try {
-      const auth = socket.handshake.auth || {};
-      const header = socket.handshake.headers?.authorization;
-      const token =
-        (typeof auth.token === "string" && auth.token) ||
-        (typeof header === "string" && header.startsWith("Bearer ") ? header.slice(7).trim() : null);
-
-      if (!token) {
-        return next(new Error("Authentication required"));
-      }
-
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      if (decoded.scope === "admin") {
-        return next(new Error("Invalid token"));
-      }
-      if (!decoded.id) {
-        return next(new Error("Invalid token"));
-      }
-
-      // Harden sockets: ensure user exists and isn't blocked.
-      const uid = String(decoded.id);
-      if (!mongoose.Types.ObjectId.isValid(uid)) {
-        return next(new Error("Invalid token"));
-      }
-      const user = await User.findById(uid).select("isBlocked").lean();
-      if (!user || user.isBlocked === true) {
-        return next(new Error("Authentication failed"));
-      }
-
-      socket.data.userId = uid;
-      return next();
-    } catch (err) {
-      if (err.name === "JsonWebTokenError" || err.name === "TokenExpiredError") {
-        return next(new Error("Authentication failed"));
-      }
-      return next(err);
-    }
-  });
-
-  app.set("io", io);
   ioRef = io;
 
   process.on("SIGINT", () => {
@@ -251,52 +205,6 @@ async function start() {
     throw new Error("Queue workers must be running in production.");
   }
   // Workers are expected to be running; in non-prod we allow degraded mode.
-
-  io.on("connection", (socket) => {
-    const userId = socket.data.userId;
-    socket.join(`user:${userId}`);
-
-    logger.info(`Socket connected: ${socket.id}`, { userId: String(userId) });
-
-    const emitUnreadNotifications = async () => {
-      try {
-        const unread = await Notification.find({ userId, isRead: false })
-          .sort({ createdAt: -1 })
-          .limit(50)
-          .lean();
-        socket.emit("notifications:unread", {
-          count: unread.length,
-          notifications: unread,
-        });
-      } catch (error) {
-        logger.warn("Failed to load unread notifications on socket connect", {
-          userId: String(userId),
-          message: error?.message || String(error),
-        });
-      }
-    };
-
-    void emitUnreadNotifications();
-
-    socket.on("subscribe_user", (requestedUserId) => {
-      if (
-        typeof requestedUserId === "string" &&
-        mongoose.Types.ObjectId.isValid(requestedUserId) &&
-        String(requestedUserId) === String(userId)
-      ) {
-        socket.join(`user:${userId}`);
-        void emitUnreadNotifications();
-      }
-    });
-
-    socket.on("notifications:fetch-unread", () => {
-      void emitUnreadNotifications();
-    });
-
-    socket.on("disconnect", () => {
-      logger.info(`Socket disconnected: ${socket.id}`, { userId: String(userId) });
-    });
-  });
 
   httpServer.listen(env.port, () => {
     logger.info("HTTP server listening", { port: env.port });

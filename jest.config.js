@@ -22,6 +22,7 @@ module.exports = {
         },
       }
     : {}),
+  globalSetup: "<rootDir>/__tests__/globalSetup.js",
   setupFiles: ["<rootDir>/__tests__/jest.env.js"],
   setupFilesAfterEnv: ["<rootDir>/__tests__/setupAfterEnv.js"],
   globalTeardown: "<rootDir>/__tests__/globalTeardown.js",

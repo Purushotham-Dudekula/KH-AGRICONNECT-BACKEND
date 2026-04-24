@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const { logger } = require("../utils/logger");
 const { initDbWriteGuard } = require("./dbWriteGuard");
 const { migrateTransactionStatuses } = require("./transactionStatusMigration");
+const { migrateBookingAdvanceAmountField } = require("./bookingAdvanceAmountMigration");
 let testMongoServer = null;
 
 const MONGO_CONNECT_OPTIONS = {
@@ -44,6 +45,7 @@ async function connectDB(mongoUri) {
   try {
     logger.info("Connecting to MongoDB…");
     await mongoose.connect(uri, MONGO_CONNECT_OPTIONS);
+    await migrateBookingAdvanceAmountField();
     await migrateTransactionStatuses();
 
     // Index safety audit (does not mutate in production).

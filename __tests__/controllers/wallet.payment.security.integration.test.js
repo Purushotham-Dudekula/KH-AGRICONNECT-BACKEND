@@ -83,7 +83,6 @@ describe("wallet and payment security integration", () => {
     booking.status = "accepted";
     booking.paymentStatus = "advance_due";
     booking.advanceAmount = 500;
-    booking.advancePayment = 500;
     await booking.save();
 
     const res = await request(app)
@@ -106,7 +105,6 @@ describe("wallet and payment security integration", () => {
     booking.status = "accepted";
     booking.paymentStatus = "advance_due";
     booking.advanceAmount = 500;
-    booking.advancePayment = 500;
     await booking.save();
 
     const before = await User.findById(farmer._id).select("wallet").lean();
@@ -131,7 +129,6 @@ describe("wallet and payment security integration", () => {
     booking.status = "accepted";
     booking.paymentStatus = "advance_due";
     booking.advanceAmount = 300;
-    booking.advancePayment = 300;
     await booking.save();
 
     const res = await request(app)
@@ -154,7 +151,6 @@ describe("wallet and payment security integration", () => {
     booking.status = "accepted";
     booking.paymentStatus = "advance_due";
     booking.advanceAmount = 500;
-    booking.advancePayment = 500;
     await booking.save();
 
     const before = await User.findById(farmer._id).select("wallet").lean();
@@ -279,8 +275,11 @@ describe("wallet and payment security integration", () => {
     expect(after.wallet).toBe(Number(before.wallet) + 500);
   });
 
-  // BACKLOG: partial refund wallet credit not yet implemented. Track as WALLET-002 before enabling partial refunds.
+  // BACKLOG: partial refund wallet credit path is not implemented in admin refund flow.
+  // Current refund approval iterates successful payment rows and credits full payment amounts.
+  // Track as WALLET-002 before enabling/asserting partial refund wallet split behavior.
   test.skip("Partial refund credits only partial amount", async () => {
+    // Intentionally skipped until WALLET-002 is implemented.
   });
 
   test("Payment on cancelled booking is rejected with 400", async () => {
